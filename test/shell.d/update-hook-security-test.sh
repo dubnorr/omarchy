@@ -125,6 +125,9 @@ if [[ \${SUDO_TEST_DROP_CACHE:-0} == "1" ]]; then
       /usr/bin/sleep 0.05
       waited=\$((waited + 1))
     done
+    if [[ \${SUDO_TEST_CLEAR_ALERT:-0} == "1" ]]; then
+      : >"$notify_log"
+    fi
   fi
 fi
 STUB
@@ -147,15 +150,16 @@ exec /usr/bin/sleep 0.05
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/sleep"
 
-# 1. Keepalive sees sudo -n true fail: notifies and foreground re-authenticates
-# cleanly before migrations instead of silently continuing without sudo.
+# 1. The foreground restores the keepalive's alert if the shell lost it, then
+# re-authenticates before migrations and dismisses the alert after authorization.
 reset_boundary
 : >"$notify_log"
 rm -f "$boundary_tmp/fail-next-auth"
-SUDO_TEST_DROP_CACHE=1 SUDO_TEST_WAIT_NOTIFY=1 run_update -y || fail "update with recoverable keepalive loss failed" "$(<"$boundary_tmp/output")"
+SUDO_TEST_DROP_CACHE=1 SUDO_TEST_WAIT_NOTIFY=1 SUDO_TEST_CLEAR_ALERT=1 run_update -y ||
+  fail "update with recoverable keepalive loss failed" "$(<"$boundary_tmp/output")"
 grep -q "Sudo authorization expired" "$boundary_tmp/output" || fail "keepalive loss did not warn on stderr" "$(<"$boundary_tmp/output")"
 grep -Fq -- '--sticky --transient Update needs your password' "$notify_log" ||
-  fail "keepalive loss did not send a transient password notification" "$(<"$notify_log")"
+  fail "foreground did not renew the transient password notification" "$(<"$notify_log")"
 python3 - "$SUDO_TEST_LOG" <<'PY'
 import sys
 s = open(sys.argv[1]).read().splitlines()
@@ -165,7 +169,7 @@ between = s[pkgs + 1:apple]
 assert 'sudo -n true' in between, between
 assert 'sudo true' in between, between
 assert 'step:omarchy-notification-dismiss Update needs your password' in between, between
-assert between.index('sudo true') < between.index('step:omarchy-notification-dismiss Update needs your password'), between
+assert 'step:omarchy-notification-dismiss Update needs your password' in between[between.index('sudo true') + 1:], between
 PY
 pass "keepalive loss notifies, re-authenticates before apple-graphics, and dismisses the sticky notification"
 

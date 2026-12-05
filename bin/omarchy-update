@@ -13,9 +13,15 @@ sudo_keepalive_pid=""
 sudo_keepalive_dir=""
 
 notify_authorization_lost() {
-  echo -e "\e[33m\n$(omarchy-i18n update.authExpired)\e[0m" >&2
+  local title
+  title=$(omarchy-i18n update.authExpiredTitle) || true
+  if [[ ${1:-} == "renew" ]]; then
+    omarchy-notification-dismiss "$title" >/dev/null 2>&1 || true
+  else
+    echo -e "\e[33m\n$(omarchy-i18n update.authExpired)\e[0m" >&2
+  fi
   omarchy-notification-send -u critical --sticky --transient \
-    "$(omarchy-i18n update.authExpiredTitle)" \
+    "$title" \
     "$(omarchy-i18n update.authExpiredBody)" \
     >/dev/null 2>&1 || true
 }
@@ -29,6 +35,10 @@ authorize_update() {
     kill "$sudo_keepalive_pid" 2>/dev/null || true
     wait "$sudo_keepalive_pid" 2>/dev/null || true
     sudo_keepalive_pid=""
+  fi
+  # The shell may have restarted since the keepalive sent its transient alert.
+  if [[ ${1:-} == "renew" ]] && ! sudo -n true 2>/dev/null; then
+    notify_authorization_lost renew
   fi
   sudo true || return 1
   end_update_authorization
@@ -63,7 +73,7 @@ authorize_update() {
 # keepalive tick.
 ensure_update_authorization() {
   if [[ -n $sudo_keepalive_dir && -e $sudo_keepalive_dir/lost ]]; then
-    authorize_update
+    authorize_update renew
   elif ! sudo -n true 2>/dev/null; then
     [[ -z $sudo_keepalive_dir ]] || : >"$sudo_keepalive_dir/lost" 2>/dev/null || true
     notify_authorization_lost
