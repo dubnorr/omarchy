@@ -166,7 +166,9 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
     omarchy-restart-shell || true
   fi
   omarchy-migrate
-  ensure_update_authorization
+  if [[ -n $(pacman -Qtdq 2>/dev/null) ]]; then
+    ensure_update_authorization
+  fi
   omarchy-update-orphan-pkgs -y
 
   omarchy-update-analyze-logs "$update_log_start"
@@ -179,7 +181,12 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
 
   # Service restart helpers can need sudo. The reboot-only phase below
   # performs no privileged work.
-  ensure_update_authorization
+  for restart_marker in "$HOME"/.local/state/omarchy/restart-*-required; do
+    if [[ -f $restart_marker ]]; then
+      ensure_update_authorization
+      break
+    fi
+  done
   omarchy-update-restart --services-only
 
   omarchy-hook post-update

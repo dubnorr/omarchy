@@ -315,3 +315,16 @@ for no_foreign in 1 0; do
     fail "AUR authorization prompted when there was no work or skipped the prompt when there was" "$(<"$SUDO_TEST_LOG")"
 done
 pass "optional AUR authorization neither prompts without work nor blocks boot checks when declined"
+
+rm "$SUDO_TEST_ROOT/bin/omarchy-migrate" "$SUDO_TEST_ROOT/bin/omarchy-hook"
+ln -s omarchy-update-mise "$SUDO_TEST_ROOT/bin/omarchy-migrate"
+ln -s /bin/true "$SUDO_TEST_ROOT/bin/omarchy-hook"
+
+reset_boundary
+rm -f "$boundary_tmp/fail-next-auth"
+SUDO_TEST_NO_FOREIGN=1 run_update -y ||
+  fail "update prompted for sudo with no orphan packages or pending service restarts" "$(<"$boundary_tmp/output")"
+grep -Fxq 'step:omarchy-update-orphan-pkgs -y' "$SUDO_TEST_LOG" || fail "update skipped orphan detection"
+grep -Fxq 'step:omarchy-update-restart --services-only' "$SUDO_TEST_LOG" || fail "update skipped the service phase"
+[[ $(grep -Fxc 'sudo true' "$SUDO_TEST_LOG") == 1 ]] || fail "unprivileged cleanup re-authenticated"
+pass "unprivileged cleanup continues after sudo authorization expires"
