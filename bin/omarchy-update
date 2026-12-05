@@ -14,7 +14,7 @@ sudo_keepalive_dir=""
 
 notify_authorization_lost() {
   echo -e "\e[33m\n$(omarchy-i18n update.authExpired)\e[0m" >&2
-  omarchy-notification-send -u critical --sticky \
+  omarchy-notification-send -u critical --sticky --transient \
     "$(omarchy-i18n update.authExpiredTitle)" \
     "$(omarchy-i18n update.authExpiredBody)" \
     >/dev/null 2>&1 || true

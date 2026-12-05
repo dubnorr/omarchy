@@ -154,7 +154,8 @@ reset_boundary
 rm -f "$boundary_tmp/fail-next-auth"
 SUDO_TEST_DROP_CACHE=1 SUDO_TEST_WAIT_NOTIFY=1 run_update -y || fail "update with recoverable keepalive loss failed" "$(<"$boundary_tmp/output")"
 grep -q "Sudo authorization expired" "$boundary_tmp/output" || fail "keepalive loss did not warn on stderr" "$(<"$boundary_tmp/output")"
-grep -q "Update needs your password" "$notify_log" || fail "keepalive loss did not send a desktop notification" "$(<"$notify_log")"
+grep -Fq -- '--sticky --transient Update needs your password' "$notify_log" ||
+  fail "keepalive loss did not send a transient password notification" "$(<"$notify_log")"
 python3 - "$SUDO_TEST_LOG" <<'PY'
 import sys
 s = open(sys.argv[1]).read().splitlines()
